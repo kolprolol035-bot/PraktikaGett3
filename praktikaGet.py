@@ -12,7 +12,37 @@ from functools import wraps
 import sys
 print("=== БОТ НАЧАЛ ЗАПУСК ===")
 print(f"Python version: {sys.version}")
-sys.stdout.flush()  # принудительный вывод в логи
+sys.stdout.flush()
+
+print("1. Импортирую библиотеки...")
+import vk_api
+from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
+import psycopg2
+import psycopg2.extras
+import os
+import re
+import time
+import logging
+from datetime import datetime
+from functools import wraps
+print("✅ Библиотеки импортированы")
+sys.stdout.flush()
+
+print("2. Читаю переменные окружения...")
+VK_TOKEN = os.environ.get("VK_TOKEN", "НЕТ ТОКЕНА!")
+GROUP_ID = int(os.environ.get("GROUP_ID", 0))
+ADMIN_IDS = [int(x.strip()) for x in os.environ.get("ADMIN_IDS", "0").split(",")]
+print(f"   VK_TOKEN: {'УСТАНОВЛЕН' if VK_TOKEN != 'НЕТ ТОКЕНА!' else 'ОТСУТСТВУЕТ'}")
+print(f"   GROUP_ID: {GROUP_ID}")
+print(f"   ADMIN_IDS: {ADMIN_IDS}")
+sys.stdout.flush()
+
+print("3. Подключаюсь к базе данных...")
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+print(f"   DATABASE_URL: {'УСТАНОВЛЕН' if DATABASE_URL else 'ОТСУТСТВУЕТ'}")
+sys.stdout.flush()
+
+# Дальше идёт init_db() и остальной код
 # ========== НАСТРОЙКИ ==========
 # Токен ВК - бери из переменных окружения Railway
 VK_TOKEN = os.environ.get("VK_TOKEN", "vk1.a.JfQYO98XK7OY13qrDBwjQtKBUWIX3MP6AqPTlw7DT6Z8_-tIzzwxgOZKq7d4lvW4FE_jWfjUPmeN3tUV6RqqVz304_ipl7Dul3UaMqL7E2TbsNtOgNlOnp2jOfZkDWFY59GBm6H4YHP3mjbDWzcYqFSC2Dj-0MT5QN373HXe9k0HzGjtYziLq9xU90GMLosEEsk_7kpEjzjwy14fPIrixQ")
