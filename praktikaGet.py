@@ -1,115 +1,71 @@
 import sys
+import os
+import time
+import logging
+import vk_api
+from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
+import psycopg2
+import psycopg2.extras
+import re
+from datetime import datetime
+from functools import wraps
+
+# ========== ДИАГНОСТИКА ==========
 print("=== БОТ НАЧАЛ ЗАПУСК ===")
 print(f"Python version: {sys.version}")
 sys.stdout.flush()
 
 print("1. Импортирую библиотеки...")
-import vk_api
-from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
-import psycopg2
-import psycopg2.extras
-import os
-import re
-import time
-import logging
-from datetime import datetime
-from functools import wraps
+sys.stdout.flush()
 print("✅ Библиотеки импортированы")
 sys.stdout.flush()
 
+# ========== ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ ==========
 print("2. Читаю переменные окружения...")
-VK_TOKEN = os.environ.get("VK_TOKEN", "НЕТ ТОКЕНА!")
-GROUP_ID = int(os.environ.get("GROUP_ID", 0))
-ADMIN_IDS = [int(x.strip()) for x in os.environ.get("ADMIN_IDS", "0").split(",")]
-print(f"   VK_TOKEN: {'УСТАНОВЛЕН' if VK_TOKEN != 'НЕТ ТОКЕНА!' else 'ОТСУТСТВУЕТ'}")
-print(f"   GROUP_ID: {GROUP_ID}")
-print(f"   ADMIN_IDS: {ADMIN_IDS}")
 sys.stdout.flush()
 
-print("3. Подключаюсь к базе данных...")
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
+VK_TOKEN = os.environ.get("VK_TOKEN")
+GROUP_ID = int(os.environ.get("GROUP_ID", 0))
+ADMIN_IDS = [int(x.strip()) for x in os.environ.get("ADMIN_IDS", "").split(",") if x.strip()]
+DATABASE_URL = os.environ.get("DATABASE_URL")
+
+print(f"   VK_TOKEN: {'УСТАНОВЛЕН' if VK_TOKEN else 'ОТСУТСТВУЕТ'}")
+print(f"   GROUP_ID: {GROUP_ID}")
+print(f"   ADMIN_IDS: {ADMIN_IDS}")
 print(f"   DATABASE_URL: {'УСТАНОВЛЕН' if DATABASE_URL else 'ОТСУТСТВУЕТ'}")
 sys.stdout.flush()
 
-# Тут второе изм
-print("4. Пытаюсь подключиться к БД...")
+# ========== ПРОВЕРКА БД ==========
+print("3. Проверяю подключение к БД...")
 sys.stdout.flush()
 
 try:
-    conn = psycopg2.connect(DATABASE_URL)
-    print("✅ Подключение к БД успешно!")
-    sys.stdout.flush()
-    
-    cur = conn.cursor()
-    cur.execute("SELECT version();")
-    version = cur.fetchone()
-    print(f"   PostgreSQL version: {version[0][:50]}...")
-    sys.stdout.flush()
-    
-    cur.close()
-    conn.close()
-    print("✅ Проверка БД завершена")
+    test_conn = psycopg2.connect(DATABASE_URL)
+    test_cur = test_conn.cursor()
+    test_cur.execute("SELECT version();")
+    version = test_cur.fetchone()
+    print(f"✅ PostgreSQL version: {version[0][:50]}...")
+    test_cur.close()
+    test_conn.close()
+    print("✅ БД доступна")
     sys.stdout.flush()
 except Exception as e:
-    print(f"❌ ОШИБКА ПОДКЛЮЧЕНИЯ К БД: {e}")
+    print(f"❌ Ошибка подключения к БД: {e}")
     sys.stdout.flush()
-    raise
+    sys.exit(1)
 
-# Дальше идёт init_db() и остальной код
-
-# Дальше идёт init_db() и остальной код
-# ========== НАСТРОЙКИ ==========
-# Токен ВК - бери из переменных окружения Railway
-VK_TOKEN = os.environ.get("VK_TOKEN", "vk1.a.JfQYO98XK7OY13qrDBwjQtKBUWIX3MP6AqPTlw7DT6Z8_-tIzzwxgOZKq7d4lvW4FE_jWfjUPmeN3tUV6RqqVz304_ipl7Dul3UaMqL7E2TbsNtOgNlOnp2jOfZkDWFY59GBm6H4YHP3mjbDWzcYqFSC2Dj-0MT5QN373HXe9k0HzGjtYziLq9xU90GMLosEEsk_7kpEjzjwy14fPIrixQ")
-
-# ID группы (число) - тоже в переменные окружения
-GROUP_ID = int(os.environ.get("GROUP_ID", 237230674))
-
-# ID администраторов - через запятую в переменной ADMIN_IDS
-ADMIN_IDS = [int(x.strip()) for x in os.environ.get("ADMIN_IDS", "535030936").split(",")]
-
-# PostgreSQL - Railway сам подставит DATABASE_URL
-DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://user:pass@localhost:5432/dbname")
-
-# Настройка логирования
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-# ========== СОСТОЯНИЯ ПОЛЬЗОВАТЕЛЕЙ ==========
-user_states = {}
-
-# ========== ДЕКОРАТОР ДЛЯ ПОВТОРНЫХ ПОПЫТОК ==========
-def retry_on_connection_error(max_retries=3, delay=2):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            for attempt in range(max_retries):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionResetError, ConnectionError) as e:
-                    logger.warning(f"Ошибка соединения (попытка {attempt + 1}/{max_retries}): {e}")
-                    if attempt < max_retries - 1:
-                        time.sleep(delay)
-                    else:
-                        raise
-            return None
-        return wrapper
-    return decorator
-
-# ========== РАБОТА С БД ==========
+# ========== ФУНКЦИИ РАБОТЫ С БД ==========
 def get_db_connection():
-    """Создаёт подключение к PostgreSQL"""
     return psycopg2.connect(DATABASE_URL)
 
 def init_db():
     """Создаёт таблицы, если их нет"""
+    print("4. Создаю таблицы (если их нет)...")
+    sys.stdout.flush()
+    
     conn = get_db_connection()
     cur = conn.cursor()
     
-    # Таблица пользователей
     cur.execute("""
         CREATE TABLE IF NOT EXISTS users (
             vk_id INTEGER PRIMARY KEY,
@@ -120,7 +76,6 @@ def init_db():
         )
     """)
     
-    # Таблица достижений
     cur.execute("""
         CREATE TABLE IF NOT EXISTS achievements (
             id SERIAL PRIMARY KEY,
@@ -130,7 +85,6 @@ def init_db():
         )
     """)
     
-    # Индексы для ускорения
     cur.execute("CREATE INDEX IF NOT EXISTS idx_achievements_vk_id ON achievements(vk_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_achievements_created_at ON achievements(created_at DESC)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_users_role ON users(role)")
@@ -138,7 +92,9 @@ def init_db():
     conn.commit()
     cur.close()
     conn.close()
-    logger.info("База данных инициализирована")
+    
+    print("✅ Таблицы созданы/проверены")
+    sys.stdout.flush()
 
 def register_user(vk_id, full_name):
     try:
@@ -152,15 +108,14 @@ def register_user(vk_id, full_name):
                 (vk_id, full_name, role)
             )
             conn.commit()
-            cur.close()
-            conn.close()
             return True
+        return False
+    except Exception as e:
+        print(f"❌ Ошибка регистрации: {e}")
+        return False
+    finally:
         cur.close()
         conn.close()
-    except Exception as e:
-        logger.error(f"Ошибка регистрации: {e}")
-        return False
-    return False
 
 def get_user(vk_id):
     try:
@@ -171,12 +126,13 @@ def get_user(vk_id):
             (vk_id,)
         )
         row = cur.fetchone()
-        cur.close()
-        conn.close()
         return row
     except Exception as e:
-        logger.error(f"Ошибка получения пользователя: {e}")
+        print(f"❌ Ошибка получения пользователя: {e}")
         return None
+    finally:
+        cur.close()
+        conn.close()
 
 def update_plan(vk_id, new_plan):
     try:
@@ -187,57 +143,13 @@ def update_plan(vk_id, new_plan):
             (new_plan, vk_id)
         )
         conn.commit()
-        cur.close()
-        conn.close()
         return True
     except Exception as e:
-        logger.error(f"Ошибка обновления плана: {e}")
+        print(f"❌ Ошибка обновления плана: {e}")
         return False
-
-def get_all_users():
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute("SELECT vk_id, full_name, training_plan, role FROM users ORDER BY vk_id")
-        rows = cur.fetchall()
+    finally:
         cur.close()
         conn.close()
-        return rows
-    except Exception as e:
-        logger.error(f"Ошибка получения списка: {e}")
-        return []
-
-def set_user_plan_by_admin(target_vk_id, plan_text):
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute(
-            "UPDATE users SET training_plan = %s WHERE vk_id = %s",
-            (plan_text, target_vk_id)
-        )
-        conn.commit()
-        cur.close()
-        conn.close()
-        return True
-    except Exception as e:
-        logger.error(f"Ошибка: {e}")
-        return False
-
-def clear_user_plan(target_vk_id):
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute(
-            "UPDATE users SET training_plan = NULL WHERE vk_id = %s",
-            (target_vk_id,)
-        )
-        conn.commit()
-        cur.close()
-        conn.close()
-        return True
-    except Exception as e:
-        logger.error(f"Ошибка: {e}")
-        return False
 
 def add_achievement(vk_id, achievement_text):
     try:
@@ -248,12 +160,13 @@ def add_achievement(vk_id, achievement_text):
             (vk_id, achievement_text)
         )
         conn.commit()
-        cur.close()
-        conn.close()
         return True
     except Exception as e:
-        logger.error(f"Ошибка добавления достижения: {e}")
+        print(f"❌ Ошибка добавления достижения: {e}")
         return False
+    finally:
+        cur.close()
+        conn.close()
 
 def get_achievements(vk_id):
     try:
@@ -264,29 +177,13 @@ def get_achievements(vk_id):
             (vk_id,)
         )
         rows = cur.fetchall()
-        cur.close()
-        conn.close()
         return rows
     except Exception as e:
-        logger.error(f"Ошибка получения достижений: {e}")
+        print(f"❌ Ошибка получения достижений: {e}")
         return []
-
-def delete_achievement(vk_id, achievement_id):
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute(
-            "DELETE FROM achievements WHERE id = %s AND vk_id = %s",
-            (achievement_id, vk_id)
-        )
-        conn.commit()
-        affected = cur.rowcount
+    finally:
         cur.close()
         conn.close()
-        return affected > 0
-    except Exception as e:
-        logger.error(f"Ошибка удаления: {e}")
-        return False
 
 def get_top_users(limit=10):
     try:
@@ -301,13 +198,61 @@ def get_top_users(limit=10):
             LIMIT %s
         """, (limit,))
         rows = cur.fetchall()
-        cur.close()
-        conn.close()
         return rows
     except Exception as e:
-        logger.error(f"Ошибка получения топа: {e}")
+        print(f"❌ Ошибка получения топа: {e}")
         return []
+    finally:
+        cur.close()
+        conn.close()
 
-# ========== ОСТАЛЬНОЙ КОД (КЛАВИАТУРЫ, ОБРАБОТЧИК) ОСТАЁТСЯ БЕЗ ИЗМЕНЕНИЙ ==========
-# ... (весь код с клавиатурами и handle_message из предыдущей версии)
-# Просто замени все вызовы БД на новые функции выше
+# ========== ЗАПУСК БОТА ==========
+print("5. Инициализирую базу данных...")
+sys.stdout.flush()
+init_db()
+
+print("6. Подключаюсь к VK API...")
+sys.stdout.flush()
+
+try:
+    vk_session = vk_api.VkApi(token=VK_TOKEN)
+    vk = vk_session.get_api()
+    print("✅ VK API подключён")
+    sys.stdout.flush()
+except Exception as e:
+    print(f"❌ Ошибка VK API: {e}")
+    sys.stdout.flush()
+    sys.exit(1)
+
+print("7. Запускаю Long Poll...")
+sys.stdout.flush()
+
+try:
+    longpoll = VkBotLongPoll(vk_session, GROUP_ID)
+    print("✅ Бот запущен и слушает сообщения!")
+    print(f"📱 Group ID: {GROUP_ID}")
+    print(f"👑 Администраторы: {ADMIN_IDS}")
+    print("🎧 Слушаю сообщения...")
+    sys.stdout.flush()
+except Exception as e:
+    print(f"❌ Ошибка Long Poll: {e}")
+    sys.stdout.flush()
+    sys.exit(1)
+
+# Простой обработчик сообщений для теста
+for event in longpoll.listen():
+    if event.type == VkBotEventType.MESSAGE_NEW:
+        msg = event.object.message
+        user_id = msg['from_id']
+        peer_id = msg['peer_id']
+        text = msg['text'].lower().strip()
+        
+        print(f"📩 Получено от {user_id}: {text}")
+        sys.stdout.flush()
+        
+        # Отправляем простое подтверждение
+        vk.messages.send(
+            peer_id=peer_id,
+            message="✅ Бот работает! Полное меню скоро появится.",
+            random_id=int(time.time() * 1000)
+        )
