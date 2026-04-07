@@ -26,6 +26,23 @@ import logging
 from datetime import datetime
 from functools import wraps
 print("✅ Библиотеки импортированы")
+import sys
+print("=== БОТ НАЧАЛ ЗАПУСК ===")
+print(f"Python version: {sys.version}")
+sys.stdout.flush()
+
+print("1. Импортирую библиотеки...")
+import vk_api
+from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
+import psycopg2
+import psycopg2.extras
+import os
+import re
+import time
+import logging
+from datetime import datetime
+from functools import wraps
+print("✅ Библиотеки импортированы")
 sys.stdout.flush()
 
 print("2. Читаю переменные окружения...")
@@ -41,6 +58,8 @@ print("3. Подключаюсь к базе данных...")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 print(f"   DATABASE_URL: {'УСТАНОВЛЕН' if DATABASE_URL else 'ОТСУТСТВУЕТ'}")
 sys.stdout.flush()
+
+# Дальше идёт init_db() и остальной код
 
 # Дальше идёт init_db() и остальной код
 # ========== НАСТРОЙКИ ==========
