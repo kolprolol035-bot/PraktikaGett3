@@ -1,4 +1,4 @@
-
+import sys
 print("=== БОТ НАЧАЛ ЗАПУСК ===")
 print(f"Python version: {sys.version}")
 sys.stdout.flush()
