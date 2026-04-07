@@ -1,32 +1,4 @@
-import vk_api
-from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
-import psycopg2
-import psycopg2.extras
-import os
-import re
-import time
-import logging
-from datetime import datetime
-from functools import wraps
 
-import sys
-print("=== БОТ НАЧАЛ ЗАПУСК ===")
-print(f"Python version: {sys.version}")
-sys.stdout.flush()
-
-print("1. Импортирую библиотеки...")
-import vk_api
-from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
-import psycopg2
-import psycopg2.extras
-import os
-import re
-import time
-import logging
-from datetime import datetime
-from functools import wraps
-print("✅ Библиотеки импортированы")
-import sys
 print("=== БОТ НАЧАЛ ЗАПУСК ===")
 print(f"Python version: {sys.version}")
 sys.stdout.flush()
@@ -58,6 +30,30 @@ print("3. Подключаюсь к базе данных...")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 print(f"   DATABASE_URL: {'УСТАНОВЛЕН' if DATABASE_URL else 'ОТСУТСТВУЕТ'}")
 sys.stdout.flush()
+
+# Тут второе изм
+print("4. Пытаюсь подключиться к БД...")
+sys.stdout.flush()
+
+try:
+    conn = psycopg2.connect(DATABASE_URL)
+    print("✅ Подключение к БД успешно!")
+    sys.stdout.flush()
+    
+    cur = conn.cursor()
+    cur.execute("SELECT version();")
+    version = cur.fetchone()
+    print(f"   PostgreSQL version: {version[0][:50]}...")
+    sys.stdout.flush()
+    
+    cur.close()
+    conn.close()
+    print("✅ Проверка БД завершена")
+    sys.stdout.flush()
+except Exception as e:
+    print(f"❌ ОШИБКА ПОДКЛЮЧЕНИЯ К БД: {e}")
+    sys.stdout.flush()
+    raise
 
 # Дальше идёт init_db() и остальной код
 
